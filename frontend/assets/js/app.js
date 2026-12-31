@@ -695,7 +695,12 @@
       const { signal } = state.abortController;
       const response = isYouTube
         ? await fetchYouTubeAudio(parsed.href, signal)
-        : await fetch(parsed.href, { signal });
+        : await fetch(apiUrl('/api/media'), {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ url: parsed.href }),
+            signal,
+          });
       if (!response.ok) {
         throw new Error(`O servidor retornou erro HTTP ${response.status}.`);
       }

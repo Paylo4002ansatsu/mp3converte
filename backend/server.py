@@ -1,12 +1,15 @@
 """Servidor local: entrega o front-end e extrai o áudio de vídeos do YouTube."""
 import io
+import ipaddress
 import os
 import re
+import socket
 import tempfile
 from pathlib import Path
 from urllib.parse import parse_qs, quote, urlparse
 
 import yt_dlp
+import requests
 from dotenv import load_dotenv
 from flask import Flask, jsonify, request, send_file, send_from_directory
 
@@ -68,6 +71,90 @@ def add_cors_headers(response):
         response.headers["Access-Control-Allow-Methods"] = "GET, POST, OPTIONS"
         response.headers["Vary"] = "Origin"
     return response
+
+
+def validate_public_url(value):
+    parsed = urlparse(value)
+    if parsed.scheme not in ("http", "https") or not parsed.hostname:
+        raise UserError("Use apenas um link HTTP ou HTTPS válido.")
+
+    try:
+        addresses = socket.getaddrinfo(parsed.hostname, parsed.port or (443 if parsed.scheme == "https" else 80))
+    except socket.gaierror as err:
+        raise UserError("Não foi possível localizar esse arquivo.") from err
+
+    for family, _, _, _, sockaddr in addresses:
+        if family not in (socket.AF_INET, socket.AF_INET6):
+            continue
+        address = ipaddress.ip_address(sockaddr[0])
+        if address.is_private or address.is_loopback or address.is_link_local or address.is_reserved or address.is_multicast:
+            raise UserError("Links locais ou privados não são permitidos.")
+    return parsed
+
+
+def fetch_direct_media(value):
+    current = value
+    for _ in range(5):
+        parsed = validate_public_url(current)
+        upstream = requests.get(
+            current,
+            stream=True,
+            timeout=(10, 60),
+            allow_redirects=False,
+            headers={"User-Agent": "Mozilla/5.0"},
+        )
+        if upstream.is_redirect:
+            location = upstream.headers.get("Location")
+            upstream.close()
+            if not location:
+                raise UserError("Redirecionamento inválido.")
+            current = requests.compat.urljoin(current, location)
+            continue
+        upstream.raise_for_status()
+
+        content_type = upstream.headers.get("Content-Type", "").lower()
+        if "text/html" in content_type or "application/json" in content_type:
+            upstream.close()
+            raise UserError("Esse link retorna uma página web, não um arquivo direto.")
+
+        size = int(upstream.headers.get("Content-Length") or 0)
+        if size > MAX_FILESIZE_MB * 1024 * 1024:
+            upstream.close()
+            raise UserError(f"O arquivo excede o limite de {MAX_FILESIZE_MB} MB.")
+
+        data = io.BytesIO()
+        received = 0
+        try:
+            for chunk in upstream.iter_content(1024 * 1024):
+                if not chunk:
+                    continue
+                received += len(chunk)
+                if received > MAX_FILESIZE_MB * 1024 * 1024:
+                    raise UserError(f"O arquivo excede o limite de {MAX_FILESIZE_MB} MB.")
+                data.write(chunk)
+        finally:
+            upstream.close()
+        data.seek(0)
+        return data, content_type.split(";")[0] or "application/octet-stream", parsed.path.rsplit("/", 1)[-1]
+
+    raise UserError("O link fez muitos redirecionamentos.")
+
+
+@app.post("/api/media")
+def media_proxy():
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify(error="Requisição inválida."), 400
+    try:
+        media, content_type, filename = fetch_direct_media(str(data.get("url", "")))
+        response = send_file(media, mimetype=content_type, download_name=filename or "media")
+        response.headers["X-Media-Title"] = quote(filename[:80])
+        return response
+    except UserError as err:
+        return jsonify(error=str(err)), 400
+    except requests.RequestException as err:
+        app.logger.warning("download direto: %s", err)
+        return jsonify(error="Não foi possível baixar esse arquivo."), 502
 
 
 class UserError(Exception):
