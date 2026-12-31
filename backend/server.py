@@ -1,11 +1,13 @@
 """Servidor local: entrega o front-end e extrai o áudio de vídeos do YouTube."""
-import io
 import ipaddress
 import os
 import re
 import shutil
 import socket
 import tempfile
+import threading
+import time
+from collections import defaultdict, deque
 from pathlib import Path
 from urllib.parse import parse_qs, quote, urlparse
 
@@ -13,7 +15,7 @@ import yt_dlp
 import requests
 import imageio_ffmpeg
 from dotenv import load_dotenv
-from flask import Flask, jsonify, request, send_file, send_from_directory
+from flask import Flask, Response, jsonify, request, send_file, send_from_directory
 from yt_dlp.networking.impersonate import ImpersonateTarget
 
 BACKEND_DIR = Path(__file__).resolve().parent
@@ -32,6 +34,10 @@ CORS_ORIGINS = {
     for origin in os.getenv("CORS_ORIGINS", "").split(",")
     if origin.strip()
 }
+RATE_LIMIT_WINDOW_SECONDS = int(os.getenv("RATE_LIMIT_WINDOW_SECONDS", "60"))
+RATE_LIMIT_MAX_REQUESTS = int(os.getenv("RATE_LIMIT_MAX_REQUESTS", "20"))
+RATE_LIMIT_BUCKETS = defaultdict(deque)
+RATE_LIMIT_LOCK = threading.Lock()
 
 
 def youtube_options():
@@ -85,12 +91,24 @@ app.config["TRUSTED_HOSTS"] = [
 app.config["TRUSTED_HOSTS"].append(
     os.getenv("VERCEL_PROJECT_PRODUCTION_URL", "mp3converte.vercel.app").strip()
 )
+app.config["TRUSTED_HOSTS"].append(
+    os.getenv("RENDER_EXTERNAL_HOSTNAME", "mp3converte.onrender.com").strip()
+)
 app.config["TRUSTED_HOSTS"] = [host for host in app.config["TRUSTED_HOSTS"] if host]
 app.config["MAX_CONTENT_LENGTH"] = 4096
 
 
 @app.before_request
 def handle_api_preflight():
+    if request.path.startswith("/api/") and request.method != "OPTIONS":
+        now = time.monotonic()
+        bucket = RATE_LIMIT_BUCKETS[request.remote_addr or "unknown"]
+        with RATE_LIMIT_LOCK:
+            while bucket and now - bucket[0] > RATE_LIMIT_WINDOW_SECONDS:
+                bucket.popleft()
+            if len(bucket) >= RATE_LIMIT_MAX_REQUESTS:
+                return jsonify(error="Muitas requisições. Tente novamente em instantes."), 429
+            bucket.append(now)
     if request.method == "OPTIONS" and request.path.startswith("/api/"):
         return jsonify(), 204
 
@@ -155,20 +173,7 @@ def fetch_direct_media(value):
             upstream.close()
             raise UserError(f"O arquivo excede o limite de {MAX_FILESIZE_MB} MB.")
 
-        data = io.BytesIO()
-        received = 0
-        try:
-            for chunk in upstream.iter_content(1024 * 1024):
-                if not chunk:
-                    continue
-                received += len(chunk)
-                if received > MAX_FILESIZE_MB * 1024 * 1024:
-                    raise UserError(f"O arquivo excede o limite de {MAX_FILESIZE_MB} MB.")
-                data.write(chunk)
-        finally:
-            upstream.close()
-        data.seek(0)
-        return data, content_type.split(";")[0] or "application/octet-stream", parsed.path.rsplit("/", 1)[-1]
+        return upstream, content_type.split(";")[0] or "application/octet-stream", parsed.path.rsplit("/", 1)[-1]
 
     raise UserError("O link fez muitos redirecionamentos.")
 
@@ -238,8 +243,14 @@ def media_proxy():
     if not isinstance(data, dict):
         return jsonify(error="Requisição inválida."), 400
     try:
-        media, content_type, filename = fetch_direct_media(str(data.get("url", "")))
-        response = send_file(media, mimetype=content_type, download_name=filename or "media")
+        upstream, content_type, filename = fetch_direct_media(str(data.get("url", "")))
+        response = Response(
+            upstream.iter_content(1024 * 1024),
+            status=200,
+            mimetype=content_type,
+            direct_passthrough=True,
+        )
+        response.call_on_close(upstream.close)
         response.headers["X-Media-Title"] = quote(filename[:80])
         return response
     except UserError as err:
@@ -310,23 +321,41 @@ def youtube():
     if not isinstance(data, dict):
         return jsonify(error="Requisição inválida."), 400
 
+    folder = None
     try:
         video_id = extract_video_id(str(data.get("url", "")))
-        with tempfile.TemporaryDirectory() as folder:
-            path, title = download_audio(video_id, folder)
-            audio = io.BytesIO(path.read_bytes())
-            mime = "audio/mpeg"
+        folder = tempfile.mkdtemp(prefix="mp3-convert-")
+        path, title = download_audio(video_id, folder)
+        response = send_file(path, mimetype="audio/mpeg", download_name=f"{title}.mp3")
+        response.call_on_close(lambda: shutil.rmtree(folder, ignore_errors=True))
+        response.headers["X-Media-Title"] = quote(title[:80])
+        return response
     except UserError as err:
+        if folder:
+            shutil.rmtree(folder, ignore_errors=True)
         return jsonify(error=str(err)), 400
     except yt_dlp.utils.DownloadError as err:
+        if folder:
+            shutil.rmtree(folder, ignore_errors=True)
         app.logger.warning("yt-dlp: %s", err)
         message = " ".join(str(err).split())
         return jsonify(error=f"O YouTube não liberou esse vídeo: {message[:500]}"), 502
+    except Exception:
+        if folder:
+            shutil.rmtree(folder, ignore_errors=True)
+        app.logger.exception("Erro interno ao processar YouTube")
+        return jsonify(error="Não foi possível processar esse vídeo."), 500
 
-    response = send_file(audio, mimetype=mime)
-    response.content_length = audio.getbuffer().nbytes
-    response.headers["X-Media-Title"] = quote(title[:80])
-    return response
+
+@app.get("/api/health")
+def health():
+    ffmpeg = shutil.which("ffmpeg") or imageio_ffmpeg.get_ffmpeg_exe()
+    return jsonify(
+        status="ok",
+        ffmpeg=bool(ffmpeg),
+        ffmpeg_path=ffmpeg,
+        yt_dlp=yt_dlp.version.__version__,
+    )
 
 
 @app.get("/")

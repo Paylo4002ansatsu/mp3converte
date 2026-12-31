@@ -6,15 +6,11 @@
     history: 'vmp3_history_v1',
   };
 
-  const API_BASE = (
-    document.querySelector('meta[name="api-base-url"]')?.content ||
-    (location.hostname.endsWith('.github.io') ? 'https://mp3converte.onrender.com' : '')
-  ).trim().replace(/\/+$/, '');
+  const API_BASE = (document.querySelector('meta[name="api-base-url"]')?.content || '')
+    .trim()
+    .replace(/\/+$/, '');
 
   function apiUrl(path) {
-    if (location.hostname.endsWith('.github.io') && !API_BASE) {
-      throw new Error('Backend não configurado. Informe a URL da API em api-base-url.');
-    }
     return `${API_BASE}${path}`;
   }
 
@@ -399,39 +395,8 @@
         throw new Error(data.error || 'Não foi possível baixar o vídeo.');
       }
 
-      const sourceBlob = await response.blob();
-      updateBackgroundItem(job.id, { progress: 15, progressText: 'Decodificando áudio...' });
-      const AudioCtx = window.AudioContext || window.webkitAudioContext;
-      const audioCtx = new AudioCtx();
-      let decoded;
-      try {
-        decoded = await audioCtx.decodeAudioData(await sourceBlob.arrayBuffer());
-      } finally {
-        await audioCtx.close().catch(() => {});
-      }
-
-      const offlineCtx = new OfflineAudioContext(
-        Math.min(2, decoded.numberOfChannels),
-        Math.max(1, Math.ceil(decoded.duration * 44100)),
-        44100,
-      );
-      const source = offlineCtx.createBufferSource();
-      source.buffer = decoded;
-      source.connect(offlineCtx.destination);
-      source.start();
-      const rendered = await offlineCtx.startRendering();
-
-      updateBackgroundItem(job.id, { progress: 20, progressText: 'Convertendo para MP3...' });
-      const bitrate = Number(el.bitrateSelect.value) || 192;
-      const blob = await window.Melhorias.encodeMp3(
-        rendered,
-        bitrate,
-        (progress) => updateBackgroundItem(job.id, {
-          progress: 20 + progress * 80,
-          progressText: `Convertendo para MP3 (${Math.round(progress * 100)}%)...`,
-        }),
-        null,
-      );
+      const blob = await response.blob();
+      updateBackgroundItem(job.id, { progress: 100, progressText: 'Arquivo pronto.' });
 
       updateBackgroundItem(job.id, {
         status: 'ready',
@@ -620,6 +585,28 @@
       throw new Error('Seu navegador não oferece suporte à Web Audio API.');
     }
 
+    function showReadyMp3Blob(blob, displayName) {
+      clearAlert();
+      revokeSourceUrl();
+      revokeResultUrl();
+      el.sourceCard.classList.add('is-hidden');
+
+      const fileName = sanitizeFilename(displayName || 'audio-convertido', 'mp3');
+      const download = addDownload(blob, fileName);
+
+      state.resultUrlObj = URL.createObjectURL(blob);
+      el.resultTitle.textContent = download.name;
+      el.resultMeta.textContent = `${formatBytes(blob.size)} · MP3 pronto`;
+      el.resultPreview.src = state.resultUrlObj;
+      el.downloadBtn.href = state.resultUrlObj;
+      el.downloadBtn.download = download.name;
+      el.downloadBtn.onclick = () => {
+        download.downloaded = true;
+        showToast(`Download iniciado: ${download.name}`);
+      };
+      el.resultCard.classList.remove('is-hidden');
+    }
+
     const arrayBuffer = await blob.arrayBuffer();
     const audioCtx = new AudioCtx();
     let decoded;
@@ -744,6 +731,11 @@
 
       const title = response.headers.get('x-media-title');
       const displayName = title ? decodeURIComponent(title) : extractNameFromUrl(parsed.href);
+      if (isYouTube) {
+        showReadyMp3Blob(blob, displayName);
+        hideProgress();
+        return;
+      }
       await decodeMediaBlob(blob, displayName, blob.size);
     } catch (err) {
       hideProgress();
