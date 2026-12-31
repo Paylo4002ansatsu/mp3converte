@@ -320,7 +320,8 @@ def youtube():
         return jsonify(error=str(err)), 400
     except yt_dlp.utils.DownloadError as err:
         app.logger.warning("yt-dlp: %s", err)
-        return jsonify(error="O YouTube não liberou esse vídeo. Veja o erro no terminal."), 502
+        message = " ".join(str(err).split())
+        return jsonify(error=f"O YouTube não liberou esse vídeo: {message[:500]}"), 502
 
     response = send_file(audio, mimetype=mime)
     response.content_length = audio.getbuffer().nbytes
