@@ -6,9 +6,10 @@
     history: 'vmp3_history_v1',
   };
 
-  const API_BASE = (document.querySelector('meta[name="api-base-url"]')?.content || '')
-    .trim()
-    .replace(/\/+$/, '');
+  const API_BASE = (
+    document.querySelector('meta[name="api-base-url"]')?.content ||
+    (location.hostname.endsWith('.github.io') ? 'https://mp3converte.onrender.com' : '')
+  ).trim().replace(/\/+$/, '');
 
   function apiUrl(path) {
     if (location.hostname.endsWith('.github.io') && !API_BASE) {
