@@ -1,0 +1,11 @@
+services:
+  - type: web
+    name: mp3converte-api
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /
+    envVars:
+      - key: HOST
+        value: 0.0.0.0
+      - key: CORS_ORIGINS
+        value: https://paylo4002ansatsu.github.io

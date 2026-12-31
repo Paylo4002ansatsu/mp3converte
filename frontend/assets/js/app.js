@@ -6,6 +6,17 @@
     history: 'vmp3_history_v1',
   };
 
+  const API_BASE = (document.querySelector('meta[name="api-base-url"]')?.content || '')
+    .trim()
+    .replace(/\/+$/, '');
+
+  function apiUrl(path) {
+    if (location.hostname.endsWith('.github.io') && !API_BASE) {
+      throw new Error('Backend não configurado. Publique o servidor no Render e informe a URL em api-base-url.');
+    }
+    return `${API_BASE}${path}`;
+  }
+
   // Links destes domínios vão para o backend local (server.py).
   const YOUTUBE_HOSTS = ['youtube.com', 'youtu.be', 'youtube-nocookie.com'];
 
@@ -377,7 +388,7 @@
     });
 
     try {
-      const response = await fetch('/api/youtube', {
+      const response = await fetch(apiUrl('/api/youtube'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ url: job.url }),
@@ -532,7 +543,7 @@
   }
 
   async function fetchYouTubeAudio(url, signal) {
-    const response = await fetch('/api/youtube', {
+    const response = await fetch(apiUrl('/api/youtube'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ url }),
@@ -900,7 +911,7 @@
     state.searchBusy = true;
     setButtonLoading(el.loadUrlBtn, true, 'Buscando...', 'Buscar');
     try {
-      const response = await fetch('/api/search', {
+      const response = await fetch(apiUrl('/api/search'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ query }),
