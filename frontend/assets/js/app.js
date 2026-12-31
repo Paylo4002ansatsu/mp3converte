@@ -12,7 +12,7 @@
 
   function apiUrl(path) {
     if (location.hostname.endsWith('.github.io') && !API_BASE) {
-      throw new Error('Backend não configurado. Publique o servidor no Render e informe a URL em api-base-url.');
+      throw new Error('Backend não configurado. Informe a URL da API em api-base-url.');
     }
     return `${API_BASE}${path}`;
   }

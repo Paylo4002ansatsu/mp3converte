@@ -41,7 +41,15 @@ PUBLIC_FILES = {
 VIDEO_ID = re.compile(r"[A-Za-z0-9_-]{11}")
 
 app = Flask(__name__, static_folder=None)
-app.config["TRUSTED_HOSTS"] = ["localhost", "127.0.0.1"]
+app.config["TRUSTED_HOSTS"] = [
+    host
+    for host in (
+        "localhost",
+        "127.0.0.1",
+        os.getenv("RENDER_EXTERNAL_HOSTNAME", "").strip(),
+    )
+    if host
+]
 app.config["MAX_CONTENT_LENGTH"] = 4096
 
 
