@@ -44,15 +44,19 @@ PUBLIC_FILES = {
 VIDEO_ID = re.compile(r"[A-Za-z0-9_-]{11}")
 
 app = Flask(__name__, static_folder=None)
-app.config["TRUSTED_HOSTS"] = [
-    host
-    for host in (
-        "localhost",
-        "127.0.0.1",
-        os.getenv("RENDER_EXTERNAL_HOSTNAME", "").strip(),
-    )
-    if host
-]
+TRUSTED_HOSTS = {
+    "localhost",
+    "127.0.0.1",
+    "*.vercel.app",
+    os.getenv("RENDER_EXTERNAL_HOSTNAME", "").strip(),
+    os.getenv("VERCEL_URL", "").strip(),
+}
+TRUSTED_HOSTS.update(
+    host.strip()
+    for host in os.getenv("TRUSTED_HOSTS", "").split(",")
+    if host.strip()
+)
+app.config["TRUSTED_HOSTS"] = [host for host in TRUSTED_HOSTS if host]
 app.config["MAX_CONTENT_LENGTH"] = 4096
 
 
