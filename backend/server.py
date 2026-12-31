@@ -11,6 +11,7 @@ from urllib.parse import parse_qs, quote, urlparse
 
 import yt_dlp
 import requests
+import imageio_ffmpeg
 from dotenv import load_dotenv
 from flask import Flask, jsonify, request, send_file, send_from_directory
 from yt_dlp.networking.impersonate import ImpersonateTarget
@@ -47,6 +48,7 @@ def youtube_options():
         options["proxy"] = YTDLP_PROXY
     if YTDLP_COOKIES_FILE:
         options["cookiefile"] = YTDLP_COOKIES_FILE
+    options["ffmpeg_location"] = imageio_ffmpeg.get_ffmpeg_exe()
     return options
 
 # Só estes arquivos são públicos: o .env nunca é servido.
