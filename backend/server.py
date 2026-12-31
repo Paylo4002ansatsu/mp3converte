@@ -3,6 +3,7 @@ import io
 import ipaddress
 import os
 import re
+import shutil
 import socket
 import tempfile
 from pathlib import Path
@@ -12,6 +13,7 @@ import yt_dlp
 import requests
 from dotenv import load_dotenv
 from flask import Flask, jsonify, request, send_file, send_from_directory
+from yt_dlp.networking.impersonate import ImpersonateTarget
 
 BACKEND_DIR = Path(__file__).resolve().parent
 PROJECT_DIR = BACKEND_DIR.parent
@@ -29,6 +31,23 @@ CORS_ORIGINS = {
     for origin in os.getenv("CORS_ORIGINS", "").split(",")
     if origin.strip()
 }
+
+
+def youtube_options():
+    options = {
+        "noplaylist": True,
+        "quiet": True,
+        "noprogress": True,
+        "impersonate": ImpersonateTarget.from_str("chrome-136"),
+    }
+    node = shutil.which("node")
+    if node:
+        options["js_runtimes"] = {"node": {"path": node}}
+    if YTDLP_PROXY:
+        options["proxy"] = YTDLP_PROXY
+    if YTDLP_COOKIES_FILE:
+        options["cookiefile"] = YTDLP_COOKIES_FILE
+    return options
 
 # Só estes arquivos são públicos: o .env nunca é servido.
 PUBLIC_FILES = {
@@ -162,17 +181,11 @@ def search():
     if not 2 <= len(query) <= 100:
         return jsonify(error="Informe uma busca de 2 a 100 caracteres."), 400
 
-    options = {
+    options = youtube_options()
+    options.update({
         "extract_flat": "in_playlist",
-        "quiet": True,
-        "noplaylist": True,
         "skip_download": True,
-        "noprogress": True,
-    }
-    if YTDLP_PROXY:
-        options["proxy"] = YTDLP_PROXY
-    if YTDLP_COOKIES_FILE:
-        options["cookiefile"] = YTDLP_COOKIES_FILE
+    })
 
     try:
         with yt_dlp.YoutubeDL(options) as ydl:
@@ -261,7 +274,8 @@ def extract_video_id(url):
 
 
 def download_audio(video_id, folder):
-    options = {
+    options = youtube_options()
+    options.update({
         "format": "bestaudio",
         "postprocessors": [{
             "key": "FFmpegExtractAudio",
@@ -269,16 +283,9 @@ def download_audio(video_id, folder):
             "preferredquality": "0",
         }],
         "outtmpl": os.path.join(folder, "%(id)s.%(ext)s"),
-        "noplaylist": True,
         "allowed_extractors": ["^youtube$"],
         "max_filesize": MAX_FILESIZE_MB * 1024 * 1024,
-        "quiet": True,
-        "noprogress": True,
-    }
-    if YTDLP_PROXY:
-        options["proxy"] = YTDLP_PROXY
-    if YTDLP_COOKIES_FILE:
-        options["cookiefile"] = YTDLP_COOKIES_FILE
+    })
 
     with yt_dlp.YoutubeDL(options) as ydl:
         info = ydl.extract_info(f"https://www.youtube.com/watch?v={video_id}", download=False)
