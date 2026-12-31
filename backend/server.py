@@ -56,7 +56,15 @@ TRUSTED_HOSTS.update(
     for host in os.getenv("TRUSTED_HOSTS", "").split(",")
     if host.strip()
 )
-app.config["TRUSTED_HOSTS"] = [host for host in TRUSTED_HOSTS if host]
+app.config["TRUSTED_HOSTS"] = [
+    host
+    for host in TRUSTED_HOSTS
+    if host and "*" not in host
+]
+app.config["TRUSTED_HOSTS"].append(
+    os.getenv("VERCEL_PROJECT_PRODUCTION_URL", "mp3converte.vercel.app").strip()
+)
+app.config["TRUSTED_HOSTS"] = [host for host in app.config["TRUSTED_HOSTS"] if host]
 app.config["MAX_CONTENT_LENGTH"] = 4096
 
 
@@ -142,6 +150,71 @@ def fetch_direct_media(value):
         return data, content_type.split(";")[0] or "application/octet-stream", parsed.path.rsplit("/", 1)[-1]
 
     raise UserError("O link fez muitos redirecionamentos.")
+
+
+@app.post("/api/search")
+def search():
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify(error="Requisição inválida."), 400
+
+    query = str(data.get("query", "")).strip()
+    if not 2 <= len(query) <= 100:
+        return jsonify(error="Informe uma busca de 2 a 100 caracteres."), 400
+
+    options = {
+        "extract_flat": "in_playlist",
+        "quiet": True,
+        "noplaylist": True,
+        "skip_download": True,
+        "noprogress": True,
+    }
+    if YTDLP_PROXY:
+        options["proxy"] = YTDLP_PROXY
+    if YTDLP_COOKIES_FILE:
+        options["cookiefile"] = YTDLP_COOKIES_FILE
+
+    try:
+        with yt_dlp.YoutubeDL(options) as ydl:
+            payload = ydl.extract_info(f"ytsearch8:{query}", download=False)
+        entries = payload.get("entries") or []
+        results = []
+        for entry in entries[:8]:
+            if not entry:
+                continue
+            video_id = str(entry.get("id") or "")
+            if not VIDEO_ID.fullmatch(video_id):
+                continue
+            duration = entry.get("duration")
+            live_status = str(entry.get("live_status") or entry.get("liveStatus") or "")
+            thumbnails = entry.get("thumbnails") or []
+            thumbnail = next(
+                (
+                    item.get("url")
+                    for item in reversed(thumbnails)
+                    if isinstance(item, dict) and isinstance(item.get("url"), str)
+                ),
+                "",
+            )
+            unavailable = (
+                bool(entry.get("is_live"))
+                or live_status in {"is_live", "is_upcoming"}
+                or (isinstance(duration, (int, float)) and duration > MAX_DURATION_SECONDS)
+            )
+            results.append({
+                "id": video_id,
+                "title": str(entry.get("title") or ""),
+                "channel": str(entry.get("channel") or entry.get("uploader") or ""),
+                "duration": duration if isinstance(duration, (int, float)) else None,
+                "live": bool(entry.get("is_live")) or live_status == "is_live",
+                "unavailable": unavailable,
+                "thumbnail": thumbnail,
+                "url": f"https://www.youtube.com/watch?v={video_id}",
+            })
+        return jsonify(results=results)
+    except yt_dlp.utils.DownloadError as err:
+        app.logger.warning("yt-dlp search: %s", err)
+        return jsonify(error="Não foi possível buscar no YouTube. Tente novamente."), 502
 
 
 @app.post("/api/media")
