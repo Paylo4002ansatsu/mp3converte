@@ -30,10 +30,15 @@ MAX_FILESIZE_MB = int(os.getenv("MAX_FILESIZE_MB", "200"))
 YTDLP_PROXY = os.getenv("YTDLP_PROXY", "").strip()
 YTDLP_COOKIES_FILE = os.getenv("YTDLP_COOKIES_FILE", "").strip()
 CORS_ORIGINS = {
+    "https://mp3converte.vercel.app",
+    "https://paylo4002ansatsu.github.io",
+    "https://paylo4002ansatsus-projects.vercel.app",
+}
+CORS_ORIGINS.update(
     origin.strip().rstrip("/")
     for origin in os.getenv("CORS_ORIGINS", "").split(",")
     if origin.strip()
-}
+)
 RATE_LIMIT_WINDOW_SECONDS = int(os.getenv("RATE_LIMIT_WINDOW_SECONDS", "60"))
 RATE_LIMIT_MAX_REQUESTS = int(os.getenv("RATE_LIMIT_MAX_REQUESTS", "20"))
 RATE_LIMIT_BUCKETS = defaultdict(deque)
