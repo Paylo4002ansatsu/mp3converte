@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Conversor de Vídeo para MP3</title>
+  <!-- Substitua pelos valores aprovados no AdSense. -->
+  <meta name="adsense-publisher-id" content="[PUBLISHER_ID]">
+  <meta name="adsense-slot-id" content="[AD_SLOT_ID]">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Sora:wght@500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="assets/css/style.css">
+  <!-- Codificador MP3 no navegador (carregado antes do app.js) -->
+  <script src="https://cdn.jsdelivr.net/npm/lamejs@1.2.1/lame.min.js" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/browser-id3-writer@4.4.0/dist/browser-id3-writer.js" defer></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js" defer></script>
+  <script src="assets/js/app.js" defer></script>
+  <script src="assets/js/melhorias.js" defer></script>
+  <script src="assets/js/cookies.js" defer></script>
+</head>
+<body>
+  <div class="app-shell">
+    <header class="site-header">
+      <div class="brand">
+        <span class="brand-dot" aria-hidden="true"></span>
+        <div>
+          <h1 class="brand-title">Vídeo para MP3</h1>
+          <p class="brand-subtitle">Extração e conversão de áudio direto no navegador</p>
+        </div>
+      </div>
+      <div class="header-actions">
+        <button type="button" id="downloadsShortcut" class="btn btn-secondary is-hidden">
+          Downloads (0)
+        </button>
+        <button type="button" id="themeToggle" class="btn-icon" aria-label="Alternar tema claro/escuro" title="Alternar tema">
+          Tema
+        </button>
+      </div>
+    </header>
+
+    <main class="main-grid">
+      <section class="panel" aria-labelledby="input-heading">
+        <h2 id="input-heading" class="sr-only">Origem da mídia</h2>
+
+        <div class="tabs" role="tablist" aria-label="Modo de entrada">
+          <button
+            type="button"
+            id="tabUrl"
+            class="tab-btn is-active"
+            role="tab"
+            aria-selected="true"
+            aria-controls="panelUrl"
+            data-mode="url"
+          >
+            YouTube ou link
+          </button>
+          <button
+            type="button"
+            id="tabFile"
+            class="tab-btn"
+            role="tab"
+            aria-selected="false"
+            aria-controls="panelFile"
+            data-mode="file"
+          >
+            Arquivo local
+          </button>
+        </div>
+
+        <div id="panelUrl" class="tab-panel is-active" role="tabpanel" aria-labelledby="tabUrl">
+          <form id="urlForm" novalidate>
+            <label for="videoUrl" class="field-label">Buscar no YouTube ou colar um link</label>
+            <div class="input-row">
+              <input
+                type="text"
+                id="videoUrl"
+                class="text-input"
+                placeholder="Nome do vídeo, https://youtu.be/... ou URL direta"
+                autocomplete="off"
+                inputmode="search"
+                required
+              >
+              <button type="submit" id="loadUrlBtn" class="btn btn-primary">Carregar</button>
+            </div>
+            <p class="field-hint">
+              Pesquise vídeos do YouTube por nome ou use links diretos para <code>.mp4</code>, <code>.webm</code>, <code>.mov</code>, <code>.m4a</code>, <code>.ogg</code> ou <code>.wav</code> (os diretos precisam de CORS habilitado).
+            </p>
+            <div id="searchStatus" class="search-status is-hidden" role="status" aria-live="polite"></div>
+            <div id="searchResults" class="search-results" aria-label="Resultados da busca"></div>
+          </form>
+        </div>
+
+        <div id="panelFile" class="tab-panel" role="tabpanel" aria-labelledby="tabFile">
+          <div id="dropZone" class="drop-zone" role="button" tabindex="0" aria-label="Arraste um arquivo ou clique para selecionar">
+            <input type="file" id="fileInput" accept="video/*,audio/*" hidden>
+            <p class="drop-title">Arraste um vídeo ou áudio aqui</p>
+            <p class="drop-subtitle">MP4, MOV, WebM, M4A, WAV, OGG ou MP3</p>
+            <button type="button" id="selectFileBtn" class="btn btn-secondary">Selecionar arquivo</button>
+          </div>
+        </div>
+
+        <div id="batchBox" class="sub-card is-hidden">
+          <label for="batchFiles" class="field-label">Converter vários arquivos para MP3</label>
+          <input type="file" id="batchFiles" accept="video/*,audio/*" multiple>
+          <ul id="batchList" class="history-list batch-list"></ul>
+          <div class="action-row">
+            <button type="button" id="batchBtn" class="btn btn-secondary">Converter para downloads</button>
+          </div>
+        </div>
+
+        <div id="alertBox" class="alert is-hidden" role="alert" aria-live="polite"></div>
+
+        <!-- Progresso de download ou codificação -->
+        <div id="progressSection" class="progress-box is-hidden" aria-live="polite">
+          <div class="progress-header">
+            <span id="progressLabel">Processando...</span>
+            <span id="progressPercent">0%</span>
+          </div>
+          <div class="progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+            <div id="progressBar" class="progress-fill"></div>
+          </div>
+          <button type="button" id="cancelBtn" class="btn btn-ghost">Cancelar</button>
+        </div>
+
+        <!-- Mídia carregada + ajustes -->
+        <div id="sourceCard" class="sub-card is-hidden">
+          <div class="sub-card-header">
+            <div class="media-info">
+              <h3 id="sourceTitle" class="media-title">Arquivo carregado</h3>
+              <p id="sourceMeta" class="media-meta"></p>
+            </div>
+            <button type="button" id="clearSourceBtn" class="btn btn-ghost">Trocar</button>
+          </div>
+
+          <audio id="sourcePreview" class="audio-player" controls preload="metadata"></audio>
+          <canvas id="waveform" class="waveform" width="800" height="100" aria-label="Forma de onda: arraste para escolher o trecho"></canvas>
+          <p class="field-hint wave-hint">Arraste sobre a onda para escolher o trecho.</p>
+
+          <div class="settings-grid">
+            <div class="field field-full">
+              <label for="outputName" class="field-label">Nome do arquivo final</label>
+              <input type="text" id="outputName" class="text-input" placeholder="audio-convertido" maxlength="80">
+            </div>
+
+            <div>
+              <label for="formatSelect" class="field-label">Formato</label>
+              <select id="formatSelect" class="select-input">
+                <option value="mp3" selected>MP3 (compactado)</option>
+                <option value="wav">WAV (sem perdas / nativo)</option>
+              </select>
+            </div>
+
+            <div>
+              <label for="bitrateSelect" class="field-label">Taxa de bits (MP3)</label>
+              <select id="bitrateSelect" class="select-input">
+                <option value="128">128 kbps</option>
+                <option value="192" selected>192 kbps</option>
+                <option value="256">256 kbps</option>
+                <option value="320">320 kbps</option>
+              </select>
+            </div>
+
+            <div>
+              <label for="channelsSelect" class="field-label">Canais</label>
+              <select id="channelsSelect" class="select-input">
+                <option value="stereo" selected>Estéreo</option>
+                <option value="mono">Mono</option>
+              </select>
+            </div>
+
+            <div class="trim-group">
+              <div>
+                <label for="trimStart" class="field-label">
+                  Início (s) <span id="trimStartLabel" class="time-badge">00:00</span>
+                </label>
+                <input type="number" id="trimStart" class="text-input" min="0" step="0.1" value="0">
+              </div>
+              <div>
+                <label for="trimEnd" class="field-label">
+                  Fim (s) <span id="trimEndLabel" class="time-badge">00:00</span>
+                </label>
+                <input type="number" id="trimEnd" class="text-input" min="0" step="0.1" value="0">
+              </div>
+            </div>
+          </div>
+
+          <fieldset id="tagFields" class="tag-fields settings-grid">
+            <legend class="field-label">Tags do MP3 (opcional)</legend>
+            <input type="text" id="tagTitle" class="text-input field-full" placeholder="Título" aria-label="Título">
+            <input type="text" id="tagArtist" class="text-input" placeholder="Artista" aria-label="Artista">
+            <input type="text" id="tagAlbum" class="text-input" placeholder="Álbum" aria-label="Álbum">
+            <label class="field-label field-full">Capa (JPG ou PNG)
+              <input type="file" id="tagCover" accept="image/jpeg,image/png">
+            </label>
+          </fieldset>
+
+          <div class="action-row">
+            <button type="button" id="convertBtn" class="btn btn-primary btn-lg">Converter para MP3</button>
+          </div>
+        </div>
+
+        <!-- Resultado pronto -->
+        <div id="resultCard" class="sub-card result-card is-hidden">
+          <div class="sub-card-header">
+            <div class="media-info">
+              <span class="status-tag">Pronto</span>
+              <h3 id="resultTitle" class="media-title">audio.mp3</h3>
+              <p id="resultMeta" class="media-meta"></p>
+            </div>
+          </div>
+          <audio id="resultPreview" class="audio-player" controls></audio>
+          <div class="action-row">
+            <a id="downloadBtn" class="btn btn-primary btn-lg" download>Baixar arquivo</a>
+            <button type="button" id="resetBtn" class="btn btn-secondary">Nova conversão</button>
+          </div>
+        </div>
+      </section>
+
+      <aside class="panel" aria-labelledby="history-heading">
+        <section aria-labelledby="downloads-heading">
+          <div class="side-header">
+            <h2 id="downloads-heading" class="section-title">Meus downloads</h2>
+            <button type="button" id="clearDownloadsBtn" class="btn btn-ghost">Limpar</button>
+          </div>
+          <p id="downloadsEmpty" class="empty-state">Os arquivos ficam nesta lista somente enquanto esta página estiver aberta e são apagados ao recarregar.</p>
+          <ul id="downloadsList" class="history-list downloads-list"></ul>
+          <button type="button" id="downloadAllBtn" class="btn btn-secondary download-all-btn is-hidden">
+            Baixar todos (ZIP)
+          </button>
+        </section>
+
+        <div class="side-header">
+          <h2 id="history-heading" class="section-title">Histórico local</h2>
+          <button type="button" id="clearHistoryBtn" class="btn btn-ghost">Limpar</button>
+        </div>
+        <p id="historyEmpty" class="empty-state">As conversões feitas neste navegador aparecem aqui.</p>
+        <ul id="historyList" class="history-list"></ul>
+
+        <div class="notes-block">
+          <h3 class="notes-title">Privacidade e limites</h3>
+          <ul>
+            <li>A conversão é feita no navegador e arquivos locais não são enviados. Links do YouTube passam pelo servidor local.</li>
+            <li>Links do YouTube exigem o server.py em execução. Instagram, TikTok, Vimeo e similares não são aceitos.</li>
+            <li>Use apenas mídias próprias ou com autorização de uso.</li>
+          </ul>
+          <p id="encoderStatus" class="encoder-status"></p>
+        </div>
+      </aside>
+    </main>
+    <section class="ad-slot" aria-label="Publicidade">
+      <span class="ad-label">Publicidade</span>
+      <div id="adMount"></div>
+    </section>
+  </div>
+  <div id="toastRegion" class="toast-region" aria-live="polite" aria-atomic="true"></div>
+<footer class="app-shell">
+  <a href="privacidade.html">Política de Privacidade</a> ·
+  <button type="button" class="btn btn-ghost" data-cookie-settings>Preferências de cookies</button>
+</footer>
+</body>
+</html>

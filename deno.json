@@ -1,0 +1,5 @@
+{
+  "tasks": {
+    "start": "deno run --env-file --allow-net --allow-read --allow-write --allow-env --allow-run backend/server.ts"
+  }
+}

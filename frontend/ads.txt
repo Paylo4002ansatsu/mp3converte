@@ -1,0 +1,2 @@
+# Substitua [PUBLISHER_ID] pelo ID ca-pub-... aprovado no AdSense.
+google.com, [PUBLISHER_ID], DIRECT, f08c47fec0942fa0

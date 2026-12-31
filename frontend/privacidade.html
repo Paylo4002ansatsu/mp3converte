@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Política de Privacidade | Vídeo para MP3</title>
+  <link rel="stylesheet" href="assets/css/style.css">
+  <script src="assets/js/cookies.js" defer></script>
+  <script>
+    try {
+      const theme = localStorage.getItem('vmp3_theme_v1') ||
+        (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+      if (theme === 'dark') document.documentElement.setAttribute('data-theme', 'dark');
+    } catch {}
+  </script>
+</head>
+<body>
+  <main class="privacy-page app-shell">
+    <p><a href="index.html" class="btn btn-secondary">Voltar ao conversor</a></p>
+    <article class="panel privacy-content">
+      <h1 class="brand-title">Política de Privacidade</h1>
+      <p class="media-meta">Última atualização: [DATA]</p>
+      <p>
+        Esta política explica, em linguagem simples, como o serviço “Vídeo para MP3”
+        trata informações. O serviço é mantido por [NOME OU EMPRESA], responsável pelo
+        tratamento descrito nesta página.
+      </p>
+
+      <h2>1. Processamento no navegador</h2>
+      <p>
+        Arquivos locais são enviados ao navegador, decodificados e convertidos no próprio
+        dispositivo. O código do conversor não envia esses arquivos para a nossa aplicação.
+        Os downloads em memória são apagados ao remover a entrada ou ao recarregar a página.
+      </p>
+
+      <h2>2. Links do YouTube e links diretos</h2>
+      <p>
+        Ao buscar no YouTube, a consulta é enviada ao servidor para o yt-dlp realizar a busca.
+        Ao pedir o áudio de um vídeo, o endereço do vídeo também é enviado ao servidor.
+        O servidor baixa temporariamente o áudio e o entrega ao navegador; a pasta temporária
+        é removida ao terminar a requisição.
+      </p>
+      <p>
+        Ao usar um link direto, o navegador pode baixar o arquivo diretamente do site informado.
+        Esse site pode receber dados técnicos como endereço IP, navegador e horário de acesso.
+      </p>
+
+      <h2>3. Informações armazenadas no dispositivo</h2>
+      <p>O navegador pode guardar localmente:</p>
+      <ul>
+        <li>tema claro ou escuro;</li>
+        <li>preferência de cookies;</li>
+        <li>histórico com nome e detalhes das últimas 10 conversões.</li>
+      </ul>
+      <p>
+        Você pode apagar esses dados pelos controles do próprio site ou pelas configurações
+        do navegador. O histórico não contém os arquivos convertidos.
+      </p>
+
+      <h2>4. Hospedagem e registros técnicos</h2>
+      <p>
+        O provedor de hospedagem pode manter registros técnicos necessários à operação,
+        segurança e prevenção de abuso, como endereço IP, data, hora e informações do navegador.
+        O período de retenção e os dados exatos dependem da configuração da hospedagem.
+      </p>
+
+      <h2>5. Fontes e bibliotecas externas</h2>
+      <p>
+        O site pode conectar-se ao Google Fonts, jsDelivr e cdnjs para carregar fontes e
+        bibliotecas utilizadas pelo conversor. Esses serviços podem receber dados técnicos
+        de conexão, incluindo endereço IP e identificadores do navegador.
+      </p>
+
+      <h2>6. Anúncios e consentimento</h2>
+      <p>
+        Com sua autorização, o Google AdSense pode carregar scripts e anúncios. O Google pode
+        usar cookies ou identificadores para exibir, limitar, personalizar e medir anúncios,
+        conforme as configurações e políticas aplicáveis.
+      </p>
+      <p>
+        A escolha “Aceitar” ou “Recusar” fica salva no navegador. Você pode alterá-la pelo
+        rodapé do conversor ou neste texto. Mesmo sem anúncios, o conversor continua disponível.
+      </p>
+      <p>
+        Consulte <a href="https://policies.google.com/technologies/partner-sites?hl=pt-BR">como o Google usa dados de sites parceiros</a>.
+      </p>
+
+      <h2>7. Finalidades e bases legais</h2>
+      <ul>
+        <li>converter e permitir o uso dos arquivos: execução do serviço solicitado;</li>
+        <li>buscar vídeos e operar o servidor: legítimo interesse e execução do serviço;</li>
+        <li>manter tema e histórico no dispositivo: preferência do usuário;</li>
+        <li>garantir segurança e prevenir abuso: legítimo interesse;</li>
+        <li>exibir anúncios: consentimento, quando aplicável.</li>
+      </ul>
+
+      <h2>8. Seus direitos</h2>
+      <p>
+        Pela LGPD, você pode solicitar confirmação de tratamento, acesso, correção,
+        anonimização, bloqueio ou eliminação, portabilidade, informação sobre
+        compartilhamento e revogação do consentimento. Você também pode reclamar à
+        Autoridade Nacional de Proteção de Dados (ANPD).
+      </p>
+
+      <h2>9. Contato</h2>
+      <p>
+        Para exercer seus direitos ou tirar dúvidas: [E-MAIL].
+      </p>
+
+      <h2>10. Retenção e alterações</h2>
+      <p>
+        O histórico e a preferência ficam no navegador até serem apagados. Arquivos temporários
+        usados no servidor são removidos ao fim da requisição. Dados mantidos por provedores
+        externos seguem a política e o prazo de cada provedor.
+      </p>
+      <p>
+        Esta política pode ser atualizada. A data no início será revisada sempre que houver
+        mudança relevante.
+      </p>
+
+      <p><button type="button" class="btn btn-secondary" data-cookie-settings>Alterar preferências de cookies</button></p>
+    </article>
+  </main>
+</body>
+</html>
